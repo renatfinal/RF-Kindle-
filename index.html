@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RF Kindle</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+
+    <style>
+        :root {
+            --bg-principal: #f7f5f0;
+            --bg-card: #ffffff;
+            --texto: #2d2d2d;
+            --primaria: #4a5568;
+            --borda: #e2e8f0;
+            --amarelo-escuro: #b8860b;
+            --bg-overlay: rgba(0, 0, 0, 0.4);
+            --danger: #ef4444;
+        }
+
+        .dark-mode {
+            --bg-principal: #121212;
+            --bg-card: #1e1e1e;
+            --texto: #e0e0e0;
+            --primaria: #a0aec0;
+            --borda: #2d3748;
+            --amarelo-escuro: #d4af37;
+        }
+
+        * {
+            box-sizing: border-box;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            height: 100dvh;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-principal);
+            color: var(--texto);
+            overflow: hidden;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--borda);
+            height: 60px;
+            z-index: 10;
+        }
+
+        .nome-app {
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--amarelo-escuro);
+        }
+
+        .controles-topo {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            padding: 15px;
+            padding-bottom: 54px;
+            z-index: 1;
+            height: calc(100dvh - 114px);
+            min-height: 0;
+        }
+
+        #area-do-livro {
+            width: 100%;
+            max-width: 750px;
+            height: 100%;
+            background-color: var(--bg-card);
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+            border: 1px solid var(--borda);
+            overflow: hidden;
+            position: relative;
+        }
+
+        #conteudo-render {
+            width: 100%;
+            height: 100%;
+            overflow-y: auto !important;
+            padding: 30px;
+            display: none;
+            line-height: 1.6;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        #conteudo-render p {
+            margin-bottom: 1.2em;
+        }
+
+        #conteudo-render img {
+            max-width: 100% !important;
+            height: auto !important;
+            display: block;
+            margin: 15px auto;
+        }
+
+        #visualizador-pdf-container {
+            width: 100%;
+            height: 100%;
+            display: none;
+            justify-content: flex-start;
+            align-items: flex-start;
+            overflow: auto;
+            background-color: var(--bg-card);
+            padding: 10px;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        #pdf-canvas {
+            display: block;
+            margin: 0 auto;
+        }
+
+        .dark-mode #pdf-canvas {
+            filter: invert(0.9) hue-rotate(180deg);
+        }
+
+        footer {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 54px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            background-color: var(--bg-card);
+            border-top: 1px solid var(--borda);
+            font-size: 13px;
+            color: var(--primaria);
+            z-index: 9999;
+        }
+
+        .barra-progresso-container {
+            width: 100%;
+            height: 5px;
+            background-color: var(--borda);
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 99;
+        }
+
+        .barra-progresso-preenchimento {
+            height: 100%;
+            width: 0%;
+            background-color: var(--amarelo-escuro);
+            transition: width 0.1s ease-out;
+        }
+
+        .nav-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 0 20px;
+            margin-top: 4px;
+        }
+
+        .btn-nav-footer {
+            background: none;
+            border: 1px solid var(--borda);
+            color: var(--texto);
+            width: 36px;
+            height: 36px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+        }
+
+        .btn-acao {
+            background: none;
+            border: 1px solid var(--borda);
+            color: var(--texto);
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .btn-acao:hover { background-color: var(--borda); }
+        
+        .btn-menu-amarelo {
+            background-color: var(--amarelo-escuro);
+            color: white;
+            border: none;
+        }
+        .btn-menu-amarelo:hover { opacity: 0.9; }
+
+        input[type="file"] { display: none; }
+
+        #controles-rolagem-word {
+            display: none;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .velocidade-txt {
+            font-size: 11px;
+            font-weight: bold;
+            min-width: 45px;
+            text-align: center;
+        }
+
+        #modal-biblioteca {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-principal);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            transform: translateY(100%);
+            transition: transform 0.3s ease-out;
+        }
+
+        #modal-biblioteca.aberto {
+            transform: translateY(0);
+        }
+
+        .bib-header {
+            padding: 15px 20px;
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--borda);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .bib-controles {
+            padding: 15px 20px;
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--borda);
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .bib-busca {
+            flex: 1;
+            min-width: 200px;
+            padding: 8px 12px;
+            border: 1px solid var(--borda);
+            border-radius: 6px;
+            background: var(--bg-principal);
+            color: var(--texto);
+        }
+
+        .bib-select {
+            padding: 8px;
+            border: 1px solid var(--borda);
+            border-radius: 6px;
+            background: var(--bg-principal);
+            color: var(--texto);
+        }
+
+        .bib-conteudo {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            max-width: 800px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .grid-livros {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .cartao-livro {
+            background-color: var(--bg-card);
+            border: 1px solid var(--borda);
+            border-radius: 8px;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .livro-info {
+            flex: 1;
+            cursor: pointer;
+            overflow: hidden;
+        }
+
+        .livro-titulo {
+            font-weight: bold;
+            font-size: 15px;
+            margin-bottom: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .livro-meta {
+            font-size: 12px;
+            color: var(--primaria);
+            display: flex;
+            gap: 10px;
+        }
+
+        .livro-acoes {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-fav {
+            background: none;
+            border: none;
+            font-size: 18px;
+            cursor: pointer;
+            color: #ccc;
+        }
+        .btn-fav.ativo { color: #eab308; }
+
+        .btn-remover {
+            background: none;
+            border: none;
+            color: var(--danger);
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .info-progresso-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="nome-app">RF Kindle</div>
+        <div class="controles-topo">
+            <button class="btn-acao" id="btn-zoom-menos">A-</button>
+            <button class="btn-acao" id="btn-zoom-mais">A+</button>
+            <button class="btn-acao" id="btn-tema">🌙 Dark</button>
+            <button class="btn-acao btn-menu-amarelo" id="btn-biblioteca-trigger">📚 Biblioteca</button>
+        </div>
+    </header>
+
+    <div id="modal-biblioteca">
+        <div class="bib-header">
+            <div class="nome-app">Minha Biblioteca</div>
+            <button class="btn-acao" id="btn-fechar-biblioteca">Fechar ✕</button>
+        </div>
+        <div class="bib-controles">
+            <input type="text" id="bib-pesquisa" class="bib-busca" placeholder="Pesquisar por título...">
+            <select id="bib-ordenacao" class="bib-select">
+                <option value="data-dec">Mais recentes</option>
+                <option value="data-cres">Mais antigos</option>
+                <option value="alfa">Ordem alfabética</option>
+                <option value="fav">Favoritos</option>
+            </select>
+            <label class="btn-menu-amarelo btn-acao" style="cursor:pointer; display: inline-block;">
+                <input type="file" id="input-livro" accept=".epub,.docx,.pdf" />
+                ➕ Importar Livro
+            </label>
+        </div>
+        <div class="bib-conteudo">
+            <div id="grid-livros" class="grid-livros"></div>
+        </div>
+    </div>
+
+    <main id="touch-zone">
+        <div id="area-do-livro">
+            <div id="conteudo-render"></div>
+            <div id="visualizador-pdf-container">
+                <canvas id="pdf-canvas"></canvas>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <div class="barra-progresso-container">
+            <div id="barra-progresso" class="barra-progresso-preenchimento"></div>
+        </div>
+        <div class="nav-container">
+            <button id="btn-anterior" class="btn-nav-footer">❮</button>
+            
+            <div class="info-progresso-wrapper">
+                <button id="btn-inicio" class="btn-nav-footer" style="width: 28px; height: 28px; font-size: 11px; padding: 0;" title="Voltar ao início">⏮</button>
+                <span id="progresso-leitura">Nenhum arquivo carregado</span>
+            </div>
+
+            <div id="controles-rolagem-word">
+                <button id="btn-rolagem-play" class="btn-acao" style="font-size: 11px; padding: 5px 8px;">🔄 Rolagem Auto</button>
+                <button id="btn-vel-menos" class="btn-nav-footer" style="width: 26px; height: 26px; font-size: 10px;">🐢</button>
+                <span id="txt-velocidade" class="velocidade-txt">Vel: 0.5</span>
+                <button id="btn-vel-mais" class="btn-nav-footer" style="width: 26px; height: 26px; font-size: 10px;">⚡</button>
+            </div>
+
+            <button id="btn-proximo" class="btn-nav-footer">❯</button>
+        </div>
+    </footer>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+        var db = null;
+        var livroAtualId = null;
+        var formatoAtual = "";
+        
+        var epubLivro = null;
+        var epubRendicao = null;
+        var pdfDocumento = null;
+        
+        var pdfPaginaAtual = 1;
+        var tamanhoZoom = 100; 
+
+        var xInicial = null;
+        var yInicial = null;
+
+        var interRolagem = null;
+        var estaRolando = false;
+        var velocidadeRolagem = 0.5;
+
+        function initDB() {
+            var request = indexedDB.open("RFKindleDB", 1);
+            request.onupgradeneeded = function(e) {
+                var database = e.target.result;
+                if (!database.objectStoreNames.contains("livros")) {
+                    database.createObjectStore("livros", { keyPath: "id", autoIncrement: true });
+                }
+            };
+            request.onsuccess = function(e) {
+                db = e.target.result;
+                carregarBibliotecaDoBanco();
+            };
+            request.onerror = function(e) {
+                console.error("Erro ao abrir IndexedDB", e);
+            };
+        }
+
+        document.getElementById("btn-biblioteca-trigger").addEventListener("click", function() {
+            document.getElementById("modal-biblioteca").classList.add("aberto");
+            carregarBibliotecaDoBanco();
+        });
+
+        document.getElementById("btn-fechar-biblioteca").addEventListener("click", function() {
+            document.getElementById("modal-biblioteca").classList.remove("aberto");
+        });
+
+        document.getElementById("input-livro").addEventListener("change", function(e) {
+            var arquivo = e.target.files[0];
+            if (!arquivo) return;
+
+            var reader = new FileReader();
+            reader.onload = function(evt) {
+                var novoLivro = {
+                    titulo: arquivo.name,
+                    extensao: arquivo.name.split('.').pop().toLowerCase(),
+                    dataAdicao: Date.now(),
+                    favorito: false,
+                    ultimoProgresso: null,
+                    blob: evt.target.result
+                };
+
+                var transacao = db.transaction(["livros"], "readwrite");
+                var store = transacao.objectStore("livros");
+                var reqAdicionar = store.add(novoLivro);
+
+                reqAdicionar.onsuccess = function(event) {
+                    var idGerado = event.target.result;
+                    document.getElementById("modal-biblioteca").classList.remove("aberto");
+                    carregarLivroPorId(idGerado);
+                };
+            };
+            reader.readAsArrayBuffer(arquivo);
+        });
+
+        function carregarBibliotecaDoBanco() {
+            if (!db) return;
+            var busca = document.getElementById("bib-pesquisa").value.toLowerCase();
+            var ordenacao = document.getElementById("bib-ordenacao").value;
+            var container = document.getElementById("grid-livros");
+            container.innerHTML = "";
+
+            var store = db.transaction("livros", "readonly").objectStore("livros");
+            var lista = [];
+
+            store.openCursor().onsuccess = function(e) {
+                var cursor = e.target.result;
+                if (cursor) {
+                    if (!busca || cursor.value.titulo.toLowerCase().includes(busca)) {
+                        lista.push(cursor.value);
+                    }
+                    cursor.continue();
+                } else {
+                    if (ordenacao === "data-dec") lista.sort((a,b) => b.dataAdicao - a.dataAdicao);
+                    if (ordenacao === "data-cres") lista.sort((a,b) => a.dataAdicao - b.dataAdicao);
+                    if (ordenacao === "alfa") lista.sort((a,b) => a.titulo.localeCompare(b.titulo));
+                    if (ordenacao === "fav") lista.sort((a,b) => (b.favorito ? 1 : 0) - (a.favorito ? 1 : 0));
+
+                    if (lista.length === 0) {
+                        container.innerHTML = "<p style='text-align:center;color:gray;'>Nenhum livro encontrado.</p>";
+                        return;
+                    }
+
+                    lista.forEach(function(livro) {
+                        var card = document.createElement("div");
+                        card.className = "cartao-livro";
+
+                        var info = document.createElement("div");
+                        info.className = "livro-info";
+                        
+                        var icone = livro.extensao === "epub" ? "📕" : livro.extensao === "pdf" ? "📘" : "📗";
+                        info.innerHTML = `
+                            <div class="livro-titulo">${icone} ${livro.titulo}</div>
+                            <div class="livro-meta">
+                                <span>Formato: ${livro.extensao.toUpperCase()}</span>
+                            </div>
+                        `;
+                        info.addEventListener("click", function() {
+                            document.getElementById("modal-biblioteca").classList.remove("aberto");
+                            carregarLivroPorId(livro.id);
+                        });
+
+                        var acoes = document.createElement("div");
+                        acoes.className = "livro-acoes";
+
+                        var btnFav = document.createElement("button");
+                        btnFav.className = "btn-fav" + (livro.favorito ? " ativo" : "");
+                        btnFav.innerHTML = "★";
+                        btnFav.addEventListener("click", function() {
+                            alterarFavorito(livro.id, !livro.favorito);
+                        });
+
+                        var btnDel = document.createElement("button");
+                        btnDel.className = "btn-remover";
+                        btnDel.innerHTML = "Apagar";
+                        btnDel.addEventListener("click", function() {
+                            if(confirm("Deseja mesmo remover este livro permanentemente?")) {
+                                deletarLivro(livro.id);
+                            }
+                        });
+
+                        acoes.appendChild(btnFav);
+                        acoes.appendChild(btnDel);
+                        card.appendChild(info);
+                        card.appendChild(acoes);
+                        container.appendChild(card);
+                    });
+                }
+            };
+        }
+
+        document.getElementById("bib-pesquisa").addEventListener("input", carregarBibliotecaDoBanco);
+        document.getElementById("bib-ordenacao").addEventListener("change", carregarBibliotecaDoBanco);
+
+        function alterarFavorito(id, status) {
+            var tx = db.transaction(["livros"], "readwrite");
+            var store = tx.objectStore("livros");
+            store.get(id).onsuccess = function(e) {
+                var data = e.target.result;
+                data.favorito = status;
+                store.put(data).onsuccess = function() { carregarBibliotecaDoBanco(); };
+            };
+        }
+
+        function deletarLivro(id) {
+            var tx = db.transaction(["livros"], "readwrite");
+            var store = tx.objectStore("livros").delete(id);
+            tx.oncomplete = function() {
+                if(livroAtualId === id) {
+                    limparVisualizador();
+                }
+                carregarBibliotecaDoBanco();
+            };
+        }
+
+        function salvarProgressoNoBanco(progresso) {
+            if (!db || !livroAtualId) return;
+            var tx = db.transaction(["livros"], "readwrite");
+            var store = tx.objectStore("livros");
+            store.get(livroAtualId).onsuccess = function(e) {
+                var data = e.target.result;
+                if (data) {
+                    data.ultimoProgresso = typeof progresso === "string" ? progresso : parseInt(progresso);
+                    store.put(data);
+                }
+            };
+        }
+
+        function limparVisualizador() {
+            pararRolagemAutomatica();
+            livroAtualId = null;
+            formatoAtual = "";
+            
+            var divDocx = document.getElementById("conteudo-render");
+            divDocx.innerHTML = "";
+            divDocx.style.display = "none";
+            divDocx.onscroll = null;
+            divDocx.removeEventListener("touchmove", gerenciarScrollWordMobile);
+            
+            document.getElementById("visualizador-pdf-container").style.display = "none";
+            document.getElementById("progresso-leitura").textContent = "Nenhum arquivo carregado";
+            document.getElementById("barra-progresso").style.width = "0%";
+            document.getElementById("controles-rolagem-word").style.display = "none";
+            
+            var epubContainer = document.getElementById("area-do-livro");
+            var iframeAntigo = epubContainer.querySelector("iframe");
+            if (iframeAntigo) iframeAntigo.remove();
+        }
+
+        function carregarLivroPorId(id) {
+            limparVisualizador();
+            var store = db.transaction("livros", "readonly").objectStore("livros");
+            store.get(id).onsuccess = function(e) {
+                var livro = e.target.result;
+                if (!livro) return;
+
+                livroAtualId = livro.id;
+                formatoAtual = livro.extensao;
+
+                if (formatoAtual === "epub") {
+                    renderizarEpub(livro.blob, livro.ultimoProgresso);
+                } else if (formatoAtual === "pdf") {
+                    renderizarPdf(livro.blob, livro.ultimoProgresso || 1);
+                } else if (formatoAtual === "docx") {
+                    renderizarDocx(livro.blob, livro.ultimoProgresso || 0);
+                }
+            };
+        }
+
+        function atualizarBarraProgresso(porcentagem) {
+            document.getElementById("barra-progresso").style.width = porcentagem + "%";
+        }
+
+        // 1. EPUB
+        function renderizarEpub(arrayBuffer, progressoSalvo) {
+            epubLivro = ePub(arrayBuffer);
+            epubRendicao = epubLivro.renderTo("area-do-livro", {
+                width: "100%",
+                height: "100%",
+                flow: "paginated"
+            });
+
+            epubRendicao.display(progressoSalvo || undefined).then(function() {
+                if (epubLivro.locations) {
+                    return epubLivro.locations.generate(1024);
+                }
+            }).then(function() {
+                atualizarInterfaceLeitura();
+            });
+
+            aplicarTemaInternoEpub();
+
+            epubRendicao.on("relocated", function(loc) {
+                if (loc.start) {
+                    salvarProgressoNoBanco(loc.start.cfi);
+                    var percentNum = loc.start.percentage ? Math.round(loc.start.percentage * 100) : 0;
+                    document.getElementById("progresso-leitura").textContent = `Progresso: ${percentNum}%`;
+                    atualizarBarraProgresso(percentNum);
+                }
+            });
+
+            epubRendicao.on("touchstart", eTouchStart);
+            epubRendicao.on("touchend", eTouchEnd);
+        }
+
+        // 2. PDF
+        function renderizarPdf(arrayBuffer, paginaSalva) {
+            document.getElementById("visualizador-pdf-container").style.display = "flex";
+            
+            var blob = new Blob([arrayBuffer], { type: 'application/pdf' });
+            var urlBlob = URL.createObjectURL(blob);
+
+            pdfjsLib.getDocument(urlBlob).promise.then(function(pdfDoc) {
+                pdfDocumento = pdfDoc;
+                pdfPaginaAtual = parseInt(paginaSalva) || 1;
+                renderizarPaginaPdf(pdfPaginaAtual);
+            }).catch(function(erro) {
+                console.error(erro);
+            });
+        }
+
+        function renderizarPaginaPdf(numPagina) {
+            if (!pdfDocumento) return;
+            pdfDocumento.getPage(numPagina).then(function(pagina) {
+                var canvas = document.getElementById("pdf-canvas");
+                var contexto = canvas.getContext("2d");
+                var containerLeitura = document.getElementById("area-do-livro");
+                
+                var viewportBase = pagina.getViewport({ scale: 1.0 });
+                var escalaAdaptada = (containerLeitura.clientWidth - 20) / viewportBase.width;
+                var viewport = pagina.getViewport({ scale: escalaAdaptada * (tamanhoZoom / 100) });
+
+                var ratio = window.devicePixelRatio || 1;
+                canvas.width = viewport.width * ratio;
+                canvas.height = viewport.height * ratio;
+                canvas.style.width = viewport.width + "px";
+                canvas.style.height = viewport.height + "px";
+                
+                contexto.scale(ratio, ratio);
+
+                pagina.render({ canvasContext: contexto, viewport: viewport }).promise.then(function() {
+                    document.getElementById("progresso-leitura").textContent = `Página ${numPagina} de ${pdfDocumento.numPages}`;
+                    var totalPorcentagem = Math.round((numPagina / pdfDocumento.numPages) * 100);
+                    atualizarBarraProgresso(totalPorcentagem);
+                    salvarProgressoNoBanco(numPagina);
+                });
+            });
+        }
+
+        function gerenciarScrollWordMobile() {
+            var divDocx = document.getElementById("conteudo-render");
+            var maxScroll = divDocx.scrollHeight - divDocx.clientHeight;
+            if (maxScroll > 0) {
+                var percentNum = Math.round((divDocx.scrollTop / maxScroll) * 100);
+                if(percentNum < 0) percentNum = 0;
+                if(percentNum > 100) percentNum = 100;
+                
+                document.getElementById("progresso-leitura").textContent = `Progresso: ${percentNum}%`;
+                atualizarBarraProgresso(percentNum);
+                salvarProgressoNoBanco(divDocx.scrollTop);
+            }
+        }
+
+        // 3. WORD (DOCX)
+        function renderizarDocx(arrayBuffer, scrollSalvo) {
+            var divDocx = document.getElementById("conteudo-render");
+            divDocx.style.display = "block";
+            divDocx.innerHTML = "<div style='padding:20px; text-align:center;'>Abrindo documento Word...</div>";
+
+            mammoth.convertToHtml({arrayBuffer: arrayBuffer}).then(function(resultado) {
+                divDocx.innerHTML = resultado.value;
+                divDocx.style.fontSize = tamanhoZoom + "%";
+                
+                // Reinicia a velocidade padrão sempre que abrir um novo Word
+                velocidadeRolagem = 0.5;
+                document.getElementById("txt-velocidade").textContent = `Vel: 0.5`;
+                document.getElementById("controles-rolagem-word").style.display = "flex";
+
+                divDocx.onscroll = gerenciarScrollWordMobile;
+                divDocx.addEventListener("touchmove", gerenciarScrollWordMobile, { passive: true });
+
+                setTimeout(function() {
+                    divDocx.scrollTop = parseInt(scrollSalvo) || 0;
+                    gerenciarScrollWordMobile();
+                }, 150);
+
+            }).catch(function(err) {
+                divDocx.innerHTML = "<div style='padding:20px; color:red;'>Falha ao carregar Word.</div>";
+            });
+        }
+
+        // ROLAGEM AUTOMÁTICA ATUALIZADA (Escala de 0.5 em 0.5)
+        function alternarRolagemAutomatica() {
+            var btn = document.getElementById("btn-rolagem-play");
+            if (estaRolando) {
+                pararRolagemAutomatica();
+            } else {
+                estaRolando = true;
+                btn.textContent = "⏸ Pausar Auto";
+                btn.style.backgroundColor = "var(--amarelo-escuro)";
+                btn.style.color = "white";
+
+                interRolagem = setInterval(function() {
+                    var divDocx = document.getElementById("conteudo-render");
+                    divDocx.scrollTop += velocidadeRolagem;
+                    if (divDocx.scrollTop >= (divDocx.scrollHeight - divDocx.clientHeight)) {
+                        pararRolagemAutomatica();
+                    }
+                }, 30);
+            }
+        }
+
+        function pararRolagemAutomatica() {
+            estaRolando = false;
+            clearInterval(interRolagem);
+            var btn = document.getElementById("btn-rolagem-play");
+            if (btn) {
+                btn.textContent = "🔄 Rolagem Auto";
+                btn.style.backgroundColor = "transparent";
+                btn.style.color = "var(--texto)";
+            }
+        }
+
+        document.getElementById("btn-rolagem-play").addEventListener("click", alternarRolagemAutomatica);
+        
+        document.getElementById("btn-vel-mais").addEventListener("click", function() {
+            if (velocidadeRolagem < 15) {
+                velocidadeRolagem += 0.5;
+                document.getElementById("txt-velocidade").textContent = `Vel: ${velocidadeRolagem.toFixed(1)}`;
+            }
+        });
+        
+        document.getElementById("btn-vel-menos").addEventListener("click", function() {
+            if (velocidadeRolagem > 0.5) {
+                velocidadeRolagem -= 0.5;
+                document.getElementById("txt-velocidade").textContent = `Vel: ${velocidadeRolagem.toFixed(1)}`;
+            }
+        });
+
+        // NAVEGAÇÃO GERAL
+        function acaoProximo() {
+            if (formatoAtual === "epub" && epubRendicao) {
+                epubRendicao.next();
+            } else if (formatoAtual === "pdf" && pdfDocumento) {
+                if (pdfPaginaAtual < pdfDocumento.numPages) {
+                    pdfPaginaAtual++;
+                    renderizarPaginaPdf(pdfPaginaAtual);
+                }
+            } else if (formatoAtual === "docx") {
+                var divDocx = document.getElementById("conteudo-render");
+                divDocx.scrollTop += (divDocx.clientHeight - 40);
+            }
+        }
+
+        function acaoAnterior() {
+            if (formatoAtual === "epub" && epubRendicao) {
+                epubRendicao.prev();
+            } else if (formatoAtual === "pdf" && pdfDocumento) {
+                if (pdfPaginaAtual > 1) {
+                    pdfPaginaAtual--;
+                    renderizarPaginaPdf(pdfPaginaAtual);
+                }
+            } else if (formatoAtual === "docx") {
+                var divDocx = document.getElementById("conteudo-render");
+                divDocx.scrollTop -= (divDocx.clientHeight - 40);
+            }
+        }
+
+        function acaoVoltarInicio() {
+            if (formatoAtual === "epub" && epubLivro && epubRendicao) {
+                epubRendicao.display(0);
+            } else if (formatoAtual === "pdf" && pdfDocumento) {
+                pdfPaginaAtual = 1;
+                renderizarPaginaPdf(pdfPaginaAtual);
+            } else if (formatoAtual === "docx") {
+                document.getElementById("conteudo-render").scrollTop = 0;
+            }
+        }
+
+        document.getElementById("btn-anterior").addEventListener("click", acaoAnterior);
+        document.getElementById("btn-proximo").addEventListener("click", acaoProximo);
+        document.getElementById("btn-inicio").addEventListener("click", acaoVoltarInicio);
+
+        // GESTOS TOUCH
+        var zonaTouch = document.getElementById("touch-zone");
+        zonaTouch.addEventListener("touchstart", eTouchStart, false);
+        zonaTouch.addEventListener("touchend", eTouchEnd, false);
+
+        function eTouchStart(e) {
+            var t = e.touches ? e.touches[0] : e;
+            xInicial = t.clientX;
+            yInicial = t.clientY;
+        }
+
+        function eTouchEnd(e) {
+            if (!xInicial || !yInicial) return;
+            var t = e.changedTouches ? e.changedTouches[0] : e;
+            var xDiff = xInicial - t.clientX;
+            var yDiff = yInicial - t.clientY;
+
+            if (formatoAtual !== "docx" && Math.abs(xDiff) > Math.abs(yDiff) && Math.abs(xDiff) > 40) {
+                if (xDiff > 0) acaoProximo();
+                else acaoAnterior();
+            }
+            xInicial = null; yInicial = null;
+        }
+
+        // ZOOM
+        document.getElementById("btn-zoom-mais").addEventListener("click", function() {
+            tamanhoZoom += 10;
+            aplicarZoomGeral();
+        });
+        document.getElementById("btn-zoom-menos").addEventListener("click", function() {
+            if (tamanhoZoom > 60) {
+                tamanhoZoom -= 10;
+                aplicarZoomGeral();
+            }
+        });
+
+        function aplicarZoomGeral() {
+            if (formatoAtual === "epub" && epubRendicao) {
+                epubRendicao.themes.fontSize(tamanhoZoom + "%");
+            } else if (formatoAtual === "pdf") {
+                renderizarPaginaPdf(pdfPaginaAtual);
+            } else if (formatoAtual === "docx") {
+                document.getElementById("conteudo-render").style.fontSize = tamanhoZoom + "%";
+            }
+        }
+
+        // TEMA
+        document.getElementById("btn-tema").addEventListener("click", function() {
+            document.body.classList.toggle("dark-mode");
+            var isDark = document.body.classList.contains("dark-mode");
+            this.textContent = isDark ? "☀️ Light" : "🌙 Dark";
+            if (formatoAtual === "epub") aplicarTemaInternoEpub();
+        });
+
+        function aplicarTemaInternoEpub() {
+            if (!epubRendicao) return;
+            var isDark = document.body.classList.contains("dark-mode");
+            epubRendicao.themes.default({
+                "body": {
+                    "color": isDark ? "#e0e0e0" : "#2d2d2d",
+                    "background": isDark ? "#1e1e1e" : "#ffffff",
+                    "font-family": "sans-serif",
+                    "line-height": "1.6",
+                    "padding": "0 20px !important"
+                }
+            });
+        }
+
+        function atualizarInterfaceLeitura() {
+            if (formatoAtual === "epub" && epubRendicao && epubRendicao.currentLocation()) {
+                var loc = epubRendicao.currentLocation();
+                if (loc.start) {
+                    var percentNum = loc.start.percentage ? Math.round(loc.start.percentage * 100) : 0;
+                    document.getElementById("progresso-leitura").textContent = `Progresso: ${percentNum}%`;
+                    atualizarBarraProgresso(percentNum);
+                }
+            }
+        }
+
+        initDB();
+    </script>
+</body>
+</html>
